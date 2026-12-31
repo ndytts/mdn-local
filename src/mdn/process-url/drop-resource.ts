@@ -1,8 +1,11 @@
 import {downloadableHosts, localeArr, mdnHosts} from './consts.js';
 import type {Resource} from 'website-scrap-engine/lib/resource.js';
+import {ResourceType} from 'website-scrap-engine/lib/resource.js';
+import {skipExternal} from 'website-scrap-engine/lib/logger/logger.js';
 import type {StaticDownloadOptions} from 'website-scrap-engine/lib/options.js';
 import URI from 'urijs';
 import type {Cheerio} from 'website-scrap-engine/lib/types.js';
+import {isMdnLoginUrl} from './login-url.js';
 
 const regExpCache: Record<string, RegExp> = {};
 
@@ -24,9 +27,26 @@ export function dropResource(
   if (!res.uri) {
     res.uri = URI(res.url);
   }
-  const dir = res.uri.directory(),
-    path = res.uri.path(),
+  const path = res.uri.path(),
     host = res.uri.host();
+  // WHATWG is allowed for static assets. Its HTML pages must stay online;
+  // crawling legacy specification links also pulls their entire asset graph.
+  if (res.type === ResourceType.Html) {
+    const external = res.uri.clone();
+    const mdnHost = options.meta.host || 'developer.mozilla.org';
+    if (host === mdnHost &&
+      (path === '/www.whatwg.org' || path.startsWith('/www.whatwg.org/'))) {
+      external.host('www.whatwg.org')
+        .path(path.slice('/www.whatwg.org'.length) || '/');
+    }
+    if (external.host() === 'www.whatwg.org') {
+      res.replacePath = external.toString();
+      res.replaceUri = external;
+      res.shouldBeDiscardedFromDownload = true;
+      skipExternal.info('skipped WHATWG HTML', res.replacePath, res.refUrl);
+      return res;
+    }
+  }
   const isFakeMdnDevLegacySitePath =
     path === '/mdn.dev/en' ||
     path.startsWith('/mdn.dev/en/') ||
@@ -75,9 +95,7 @@ export function dropResource(
     path.endsWith('%24history') ||
     path.endsWith('%24edit') ||
     path.endsWith('%24translate') ||
-    path.includes('/users/github/login') ||
-    path.includes('/users/google/login') ||
-    path.includes('/users/signin') ||
+    isMdnLoginUrl(res.url) ||
     // The standalone Playground app depends on Fred frontend modules and
     // online API/login behavior. Embedded examples are handled separately.
     isStandalonePlayground ||
@@ -93,8 +111,7 @@ export function dropResource(
     isDeadLegacySampleStylesheet ||
     // file name conflicts
     path.includes('release_notes.html/NSS_3.12.3_release_notes.html') ||
-    (path.includes('/profiles/') && path.endsWith('/edit')) ||
-    dir.endsWith('/profiles')) {
+    /^\/(?:[a-z]{2}(?:-[A-Za-z]+)?\/)?profiles(?:\/|$)/.test(path)) {
     res.shouldBeDiscardedFromDownload = true;
   }
   return res;

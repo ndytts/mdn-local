@@ -273,8 +273,8 @@ export const mdnRedirectPath = (locale: string) : Record<string, string> => ({
     `/${locale}/docs/Web/API/HTMLElement/contentEditable`,
   [`/${locale}/docs/Web/API/Element/contentEditable`]:
     `/${locale}/docs/Web/API/HTMLElement/contentEditable`,
-  [`/${locale}/docs/Web/API/Element/transitionend_event`]:
-    `/${locale}/docs/Web/API/HTMLElement/transitionend_event`,
+  [`/${locale}/docs/Web/API/HTMLElement/transitionend_event`]:
+    `/${locale}/docs/Web/API/Element/transitionend_event`,
   [`/${locale}/docs/Web/API/Element/offsetWidth`]:
     `/${locale}/docs/Web/API/HTMLElement/offsetWidth`,
   [`/${locale}/docs/Web/API/Element/textContent`]:
@@ -400,6 +400,42 @@ export const mdnRedirectPath = (locale: string) : Record<string, string> => ({
     `/${locale}/docs/Web/API/DOMRectReadOnly`,
   [`/${locale}/docs/Web/JavaScript/Reference/DOMException`]:
     `/${locale}/docs/Web/API/DOMException`,
+  // Stale image references in translated pages. Keep each verified asset move
+  // exact so unrelated images under these document paths are unaffected.
+  [`/${locale}/docs/Web/CSS/Guides/Box_alignment/two-axes.png`]:
+    `/${locale}/docs/Web/CSS/Guides/Box_alignment/Overview/two-axes.png`,
+  [`/${locale}/docs/Web/CSS/Guides/Box_alignment/align-container-subjects.png`]:
+    `/${locale}/docs/Web/CSS/Guides/Box_alignment/Overview/align-container-subjects.png`,
+  [`/${locale}/docs/Web/CSS/Guides/Box_alignment/writing-mode-start.png`]:
+    `/${locale}/docs/Web/CSS/Guides/Box_alignment/Overview/writing-mode-start.png`,
+  [`/${locale}/docs/Web/CSS/Guides/Box_alignment/justify-content-start.png`]:
+    `/${locale}/docs/Web/CSS/Guides/Box_alignment/Overview/justify-content-start.png`,
+  [`/${locale}/docs/Web/CSS/Guides/Box_alignment/justify-content-space-between.png`]:
+    `/${locale}/docs/Web/CSS/Guides/Box_alignment/Overview/justify-content-space-between.png`,
+  [`/${locale}/docs/Web/HTML/Element/img/clock-demo-200px.png`]:
+    `/${locale}/docs/Web/HTML/Reference/Elements/img/clock-demo-200px.png`,
+  [`/${locale}/docs/Web/HTML/Element/img/clock-demo-400px.png`]:
+    `/${locale}/docs/Web/HTML/Reference/Elements/img/clock-demo-400px.png`,
+  [`/${locale}/docs/Mozilla/Add-ons/WebExtensions/user_interface/Toolbar_button/browser-action.png`]:
+    `/${locale}/docs/Mozilla/Add-ons/WebExtensions/user_interface/browser-action.png`,
+  [`/${locale}/docs/Web/API/WebXR_Device_API/hw-setup.png`]:
+    `/${locale}/docs/Web/API/WebVR_API/hw-setup.png`,
+  [`/${locale}/docs/Web/CSS/Reference/Properties/border-image-slice/border-diamonds.png`]:
+    '/shared-assets/images/examples/border-diamonds.png',
+  [`/${locale}/docs/Web/HTML/Reference/Elements/th/column-row-span.png`]:
+    '/shared-assets/images/diagrams/html/table/column-row-span.png',
+  [`/${locale}/docs/Learn_web_development/Core/Styling_basics/Advanced_styling_effects/colorful-heart.png`]:
+    '/mdn-github-io/shared-assets/images/examples/colorful-heart.png',
+  [`/${locale}/docs/Web/API/Canvas_API/Tutorial/Applying_styles_and_colors/canvas-grid.png`]:
+    `/${locale}/docs/Web/API/Canvas_API/Tutorial/Drawing_shapes/canvas-grid.png`,
+  [`/${locale}/docs/Web/CSS/Reference/Properties/mask-border/mask-border-diamonds.png`]:
+    '/mdn-github-io/shared-assets/images/examples/mask-border-diamonds.png',
+  [`/${locale}/docs/Web/HTML/Element/figure/favicon-192x192.png`]:
+    `/${locale}/docs/Web/HTML/Reference/Elements/figure/favicon-192x192.png`,
+  [`/${locale}/docs/Web/API/console/timeLog_static/timer_output.png`]:
+    `/${locale}/docs/Web/API/console/timeEnd_static/timer_output.png`,
+  [`/${locale}/docs/Web/API/CanvasRenderingContext2D/createPattern/canvas_createpattern.png`]:
+    `/${locale}/docs/Web/API/CanvasRenderingContext2D/createPattern/canvas_create_pattern.png`,
   // Case conflicts on case-insensitive filesystems (NTFS)
   [`/${locale}/docs/glossary/index.html`]:
     `/${locale}/docs/Glossary`,
@@ -411,6 +447,8 @@ export const mdnRedirectPath = (locale: string) : Record<string, string> => ({
     `/${locale}/docs/Web/API/Viewport_segments_API`,
   [`/${locale}/docs/Web/API/CSS_Painting_API/guide`]:
     `/${locale}/docs/Web/API/CSS_Painting_API/Guide`,
+  [`/${locale}/docs/web/api/document_object_model/example-dom-tree.svg`]:
+    `/${locale}/docs/Web/API/Document_Object_Model/example-dom-tree.svg`,
   [`/${locale}/docs/Web/API/CSS_Painting_API/guide/boxbg.png`]:
     `/${locale}/docs/Web/API/CSS_Painting_API/Guide/boxbg.png`,
   [`/${locale}/docs/Web/JavaScript/Reference/Global_Objects/Set/isdisjointfrom`]:
@@ -432,6 +470,22 @@ export const mdnRedirectPath = (locale: string) : Record<string, string> => ({
 });
 
 export const mdnLocaleRedirectPath = (locale: string): Record<string, string> => {
+  if (locale === 'en-US') {
+    // https://github.com/mdn/content/commit/69937a446786abf5a58d4214b4192597d0b3cdc6
+    // Resolve section redirects before download so offline links keep the anchor.
+    return {
+      '/en-US/docs/Games/Tutorials/2D_breakout_game_pure_JavaScript/Collision_detection':
+        '/en-US/docs/Games/Tutorials/2D_breakout_game_pure_JavaScript/Build_the_brick_field#brickball_collision_detection',
+      '/en-US/docs/Games/Tutorials/2D_breakout_game_Phaser/Collision_detection':
+        '/en-US/docs/Games/Tutorials/2D_breakout_game_Phaser/Build_the_brick_field#brickball_collision_detection',
+      '/en-US/docs/Games/Workflows/2D_breakout_game_pure_JavaScript/Collision_detection':
+        '/en-US/docs/Games/Tutorials/2D_breakout_game_pure_JavaScript/Build_the_brick_field#brickball_collision_detection',
+      '/en-US/docs/Games/Workflows/2D_breakout_game_Phaser/Collision_detection':
+        '/en-US/docs/Games/Tutorials/2D_breakout_game_Phaser/Build_the_brick_field#brickball_collision_detection',
+      '/en-US/docs/Games/Workflows/Breakout_game_from_scratch/Collision_detection':
+        '/en-US/docs/Games/Tutorials/2D_breakout_game_pure_JavaScript/Build_the_brick_field#brickball_collision_detection',
+    };
+  }
   if (locale !== 'zh-CN') {
     return {};
   }

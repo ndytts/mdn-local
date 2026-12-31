@@ -2962,6 +2962,13 @@ Prism.languages.py = Prism.languages.python;
         window.location.hash = panelId;
         activate(panelId, true);
       });
+      tabs[j].addEventListener('keydown', function aboutTabKeydown(event) {
+        if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+        event.preventDefault();
+        const nextIndex = (j + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length;
+        tabs[nextIndex].click();
+        tabs[nextIndex].focus();
+      });
     }
     window.addEventListener('hashchange', function aboutTabsHashChange() {
       activate(getAboutTabsPanelIdFromHash(window.location.hash.slice(1)), false);
@@ -3344,7 +3351,7 @@ function mdnMaskImageStyleFix(sr) {
      * @param {HTMLAnchorElement} link The link element to reset.
      */
     resetHighlighting(link) {
-      const nodes = [...link.querySelectorAll('span, mark')];
+      const nodes = [...link.querySelectorAll('span.sidebar-filter-mark-container, mark')];
       const parents = new Set();
       for (const node of nodes) {
         const parent = node.parentElement;
@@ -3440,7 +3447,7 @@ function mdnMaskImageStyleFix(sr) {
         );
 
         const span = this.replaceChildNode(node, 'span');
-        span.className = 'highlight-container';
+        span.className = 'sidebar-filter-mark-container';
 
         /** @type {Text|undefined} */
         const initialRest = [...span.childNodes].find(
@@ -3687,7 +3694,7 @@ function mdnMaskImageStyleFix(sr) {
         }
         if (!trimmedQuery) {
           this._restoreScrollPosition();
-          span.remove();
+          span?.remove();
         }
       }
     }
@@ -3731,6 +3738,7 @@ function mdnMaskImageStyleFix(sr) {
   btn.onclick = () => {
     filter._clearFilter();
     input.value = '';
+    btn.style.visibility = '';
   };
   filter.firstUpdated();
   if (location.protocol !== 'file:') {
@@ -3909,7 +3917,11 @@ function mdnMaskImageStyleFix(sr) {
     }
   }
 
-  // https://github.com/mdn/fred/blob/v1.6.1/components/play-console/
+  // https://github.com/mdn/fred/blob/d7c176d13602cda85f57dbd2b0547fc0b70b44c5/components/play-console/element.js
+  // Fred uses Lit's batched, incremental rendering. Keep those benefits without
+  // Lit, and bound both pending and displayed history for noisy offline samples.
+  const CONSOLE_MESSAGE_LIMIT = 1000;
+
   /** @implements {Partial<Console>} */
   class VirtualConsole {
 
@@ -3919,8 +3931,7 @@ function mdnMaskImageStyleFix(sr) {
     }
 
     clear() {
-      this.host._messages = [];
-      this.host.updated();
+      this.host.clearMessages();
     }
 
     /** @param {...any} args */
@@ -3979,11 +3990,7 @@ function mdnMaskImageStyleFix(sr) {
           },
         );
       }
-      this.host._messages = [
-        ...this.host._messages,
-        args.map((x) => formatOutput(x)).join(' '),
-      ];
-      this.host.updated();
+      this.host.appendMessage(args.map((x) => formatOutput(x)).join(' '));
     }
 
     /** @param {...any} args */
@@ -3999,8 +4006,72 @@ function mdnMaskImageStyleFix(sr) {
       super();
       this.vconsole = new VirtualConsole(this);
       /** @type {string[]} */
-      this._messages = [];
+      this._pendingMessages = [];
+      this._pendingCount = 0;
+      this._clearPending = false;
+      /** @type {number|null} */
+      this._updateFrame = null;
       this.render();
+    }
+
+    /** @param {string} message */
+    appendMessage(message) {
+      // Circular storage also bounds bursts received before the next frame,
+      // including when requestAnimationFrame is paused in a background tab.
+      this._pendingMessages[this._pendingCount % CONSOLE_MESSAGE_LIMIT] = message;
+      this._pendingCount++;
+      this.scheduleUpdate();
+    }
+
+    clearMessages() {
+      this._pendingMessages.length = 0;
+      this._pendingCount = 0;
+      this._clearPending = true;
+      this.scheduleUpdate();
+    }
+
+    scheduleUpdate() {
+      if (!this.isConnected || this._updateFrame !== null ||
+        (!this._pendingCount && !this._clearPending)) return;
+      this._updateFrame = window.requestAnimationFrame(() => {
+        this._updateFrame = null;
+        this.flushMessages();
+      });
+    }
+
+    flushMessages() {
+      const list = this.shadowRoot.querySelector('ul');
+      if (this._clearPending) {
+        list.replaceChildren();
+        this._clearPending = false;
+      }
+      const count = Math.min(this._pendingCount, CONSOLE_MESSAGE_LIMIT);
+      while (list.childElementCount + count > CONSOLE_MESSAGE_LIMIT) {
+        list.firstElementChild.remove();
+      }
+      const fragment = document.createDocumentFragment();
+      for (let i = this._pendingCount - count; i < this._pendingCount; i++) {
+        const item = document.createElement('li');
+        const code = document.createElement('code');
+        code.textContent = this._pendingMessages[i % CONSOLE_MESSAGE_LIMIT];
+        item.appendChild(code);
+        fragment.appendChild(item);
+      }
+      this._pendingMessages.length = 0;
+      this._pendingCount = 0;
+      list.appendChild(fragment);
+      this.scrollTo({ top: this.scrollHeight });
+    }
+
+    connectedCallback() {
+      this.scheduleUpdate();
+    }
+
+    disconnectedCallback() {
+      if (this._updateFrame !== null) {
+        window.cancelAnimationFrame(this._updateFrame);
+        this._updateFrame = null;
+      }
     }
 
     /** @param {CustomEvent<VConsole>} e */
@@ -4051,21 +4122,8 @@ code {
   tab-size: 4;
   white-space: pre-wrap;
 }</style>
-      <ul aria-live="polite">
-        ${this._messages.map((message) => {
-    return `
-            <li>
-              <code>${message}</code>
-            </li>
-          `;
-  }).join('')}
-      </ul>
+      <ul aria-live="polite"></ul>
     `;
-    }
-
-    updated() {
-      this.render();
-      this.scrollTo({ top: this.scrollHeight });
     }
   }
 
@@ -4131,6 +4189,7 @@ code {
 
   /// region render-html
   // https://github.com/mdn/yari/blob/v4.7.2/libs/play/index.js#L212
+  // Runner HTML recovery: https://github.com/mdn/fred/pull/1705
   /**
    * @param {Theme} [theme]
    * @returns {string}
@@ -4427,6 +4486,16 @@ code {
           window.console = consoleProxy;
           window.addEventListener("error", (e) => console.log(e.error));
         </script>
+        <script>
+          document.addEventListener("DOMContentLoaded", () => {
+            if (!(window.__mdnPlayJsStarted && window.__mdnPlayJsEnded)) {
+              console.warn(
+                "[Playground] The JavaScript did not run. This usually means " +
+                  "the HTML input contains an unclosed or malformed tag."
+              );
+            }
+          });
+        </script>
         ${defaults === 'ix-tabbed'
     ? `<script>
               window.addEventListener("click", (event) => {
@@ -4465,10 +4534,14 @@ code {
       </head>
       <body>
         ${htmlCode}
-        <script type="${defaults === 'ix-wat' ? 'module' : ''}">
+        <!-- "" '' -->
+        <script></script>
+        <script>window.__mdnPlayJsStarted = true;</script>
+        <script id="mdn-play-js" type="${defaults === 'ix-wat' ? 'module' : ''}">
           ${js};
         </script>
-        <script>
+        <script id="mdn-play-js-end">
+          window.__mdnPlayJsEnded = true;
           try {
             window.parent.postMessage({ typ: "ready" }, "*");
           } catch (e) {
@@ -4498,6 +4571,8 @@ code {
       this.theme = new ThemeController(this);
       /** @type {Record<string, string> | undefined} */
       this._code = undefined;
+      /** @type {string | undefined} */
+      this._choice = undefined;
       /** @type {RunnerDefaults | undefined} */
       this.defaults = this.getAttribute('defaults');
       /** @type {string | undefined} */
@@ -4514,8 +4589,12 @@ code {
     }
 
     /** @param {MessageEvent} e  */
-    _onMessage({ data: { typ, prop, args } }) {
-      if (typ === 'console') {
+    _onMessage({ data, source }) {
+      // Fred isolates hosted runners by subdomain; local frames share a null origin.
+      if (!this._iframe?.contentWindow || source !== this._iframe.contentWindow ||
+        !data || typeof data !== 'object') return;
+      const { typ, prop, args } = data;
+      if (typ === 'console' && typeof prop === 'string' && Array.isArray(args)) {
         /** @type {VConsole} */
         const detail = { prop, args };
         this.dispatchEvent(
@@ -4523,6 +4602,10 @@ code {
         );
       } else if (typ === 'ready') {
         this._resolveReady();
+        // Theme changes replace the document, so restore its current CSS choice.
+        if (this._choice !== undefined) {
+          this._iframe.contentWindow.postMessage({typ: 'choice', code: this._choice}, '*');
+        }
       }
     }
     get code() {
@@ -4560,6 +4643,9 @@ code {
     /** @param {any} message */
     async postMessage(message) {
       await this.ready;
+      if (this.defaults === 'ix-choice' && message?.typ === 'choice' && typeof message.code === 'string') {
+        this._choice = message.code;
+      }
       this._iframe.contentWindow?.postMessage(message, '*');
     }
 
@@ -4771,7 +4857,7 @@ code {
 .editor.minimal .cm-line { padding: 0 12px; }
 .editor .cm-editor { height: 100%; width: 100%; }
 .editor .cm-editor * { font-family: var(--font-family-code) !important; }</style><div
-      class=${this.minimal ? 'editor minimal' : 'editor'}
+      class="${this.minimal ? 'editor minimal' : 'editor'}"
     ></div>`;
       if (!MDNPlayEditor._ready) {
         MDNPlayEditor._ready = new Promise((resolve, reject) => {
@@ -5034,10 +5120,6 @@ code {
       <slot name="active-panel"></slot>
     `;
 
-      // Setup event delegation
-      const tablist = this.shadowRoot.getElementById('tablist');
-      tablist.addEventListener('click', this._tablistClick.bind(this));
-      tablist.addEventListener('keydown', this._tablistKeyDown.bind(this));
     }
 
     _setupEventListeners() {
@@ -5444,13 +5526,18 @@ code {
         if (this.__choiceSelected === index) {
           this._selectChoice(event.target);
         }
-        this.__choiceUpdated = true;
+        // Reset also emits delayed editor updates; only actual differences count.
+        this.__choiceUpdated = [...this.shadowRoot.querySelectorAll('mdn-play-editor')]
+          .some(editor => editor.value !== this._choices[this._getIndex(editor)]);
+        this._updateResetButton();
       }
     }
 
     _resetChoices() {
       this.__choiceSelected = -1;
       this.__choiceUpdated = false;
+
+      this._updateResetButton();
 
       const editorNodes = this.shadowRoot.querySelectorAll('mdn-play-editor');
       for (let i = 0; i < editorNodes.length; i++) {
@@ -5559,7 +5646,7 @@ code {
           overflow-wrap: anywhere;
         }
 
-        header mdn-button {
+        header mdn-button, header button {
           margin-right: -0.5rem;
         }
 
@@ -5618,6 +5705,19 @@ code {
           border-bottom-left-radius: var(--elem-radius);
         }
 
+        @media (max-width: 769px) {
+          .template-console {
+            grid-template-areas: "header" "editor" "buttons" "console";
+            grid-template-rows: max-content 1fr max-content 8rem;
+            grid-template-columns: 1fr;
+          }
+
+          .template-console .buttons {
+            flex-direction: row;
+            justify-content: space-between;
+          }
+        }
+
         /* Tabbed template */
         .template-tabbed {
           display: grid;
@@ -5653,6 +5753,19 @@ code {
           border-bottom-left-radius: var(--elem-radius);
         }
 
+        @media (max-width: 992px) {
+          .template-tabbed {
+            grid-template-areas: "header" "tabs" "runner";
+            grid-template-rows: max-content 1fr 1fr;
+            grid-template-columns: 1fr;
+          }
+
+          .template-tabbed .output-wrapper {
+            border-top: var(--border);
+            border-left: 0;
+          }
+        }
+
         /* Choices template */
         .template-choices {
           display: grid;
@@ -5666,8 +5779,8 @@ code {
           border-radius: var(--elem-radius);
         }
 
-        /* Media query: replace with actual condition, e.g. (max-width: 768px) */
-        @media (--screen-medium-and-narrower) {
+        /* Fred's media aliases are expanded here because this file is copied as-is. */
+        @media (max-width: 992px) {
           .template-choices {
             grid-template-areas:
               "header"
@@ -5688,7 +5801,7 @@ code {
           border-right: var(--border);
         }
 
-        @media (--screen-medium-and-narrower) {
+        @media (max-width: 992px) {
           .template-choices .choice-wrapper {
             padding-right: 1em;
             border-right: none;
@@ -5719,7 +5832,7 @@ code {
           mask-size: cover;
         }
 
-        @media (--screen-medium-and-narrower) {
+        @media (max-width: 992px) {
           .template-choices .choice-wrapper .choice::after {
             display: none;
           }
@@ -5769,11 +5882,11 @@ code {
         }
 
         @media print {
-          mdn-button {
+          mdn-button, button {
             display: none !important;
           }
         }
-        mdn-button {
+        mdn-button, button {
           box-sizing: border-box;
           align-items: center;
           background-color: initial;
@@ -5794,6 +5907,10 @@ code {
           text-decoration: none;
           vertical-align: middle;
         }
+        button[aria-disabled="true"] {
+          opacity: 0.5;
+          cursor: not-allowed;
+        }
       </style>
       ${html}
     `;
@@ -5811,7 +5928,8 @@ code {
     }
 
     _renderConsole() {
-      const id = this._randomIdString();
+      // IDs are scoped to each example's shadow root (mdn/fred#1924).
+      const id = 'ix-console';
       const languages = this._languages;
 
       return `
@@ -5840,18 +5958,18 @@ code {
                 </mdn-ix-tab-wrapper>`
 }
           <div class="buttons">
-            <mdn-button
+            <button type="button"
               id="execute"
               variant="secondary"
               title="Run example, and show console output">
               Run
-            </mdn-button>
-            <mdn-button
+            </button>
+            <button type="button"
               id="reset"
               variant="secondary"
               title="Reset example, and clear console output">
               Reset
-            </mdn-button>
+            </button>
           </div>
           <mdn-play-console
             id="console"
@@ -5867,7 +5985,7 @@ code {
     }
 
     _renderTabbed() {
-      const id = this._randomIdString();
+      const id = 'ix-tabbed';
       const languages = this._languages;
 
       return `
@@ -5875,9 +5993,9 @@ code {
         <div class="template-tabbed" aria-labelledby="${id}">
           <header>
             <h4 id="${id}">${this._decode(this.name)}</h4>
-            <mdn-button id="reset" variant="secondary">
+            <button type="button" id="reset" variant="secondary">
               Reset
-            </mdn-button>
+            </button>
           </header>
           <mdn-ix-tab-wrapper>
             ${languages.map(
@@ -5904,19 +6022,19 @@ code {
     }
 
     _renderChoices() {
-      const id = this._randomIdString();
+      const id = 'ix-choices';
       const choices = this._choices;
 
       return `
       <div class="template-choices" aria-labelledby="${id}">
         <header>
           <h4 id="${id}">${this._decode(this.name)}</h4>
-          <mdn-button
+          <button type="button"
             id="reset"
             variant="secondary"
-            ${!this.__choiceUpdated ? 'disabled' : ''}>
+            aria-disabled="${!this.__choiceUpdated}">
             Reset
-          </mdn-button>
+          </button>
         </header>
         <ul
           class="choice-wrapper"
@@ -5952,7 +6070,9 @@ code {
     _attachEventListeners() {
       const resetBtn = this.shadowRoot.querySelector('#reset');
       if (resetBtn) {
-        resetBtn.addEventListener('click', () => this._reset());
+        resetBtn.addEventListener('click', () => {
+          if (this._template !== 'choices' || this.__choiceUpdated) this._reset();
+        });
       }
 
       const executeBtn = this.shadowRoot.querySelector('#execute');
@@ -5972,11 +6092,17 @@ code {
       }
     }
 
-    // Utility methods
-    _randomIdString() {
-      return 'id-' + Math.random().toString(36).slice(2, 9);
+    _updateResetButton() {
+      // Keep the reason available to keyboard users as in mdn/fred#1825.
+      const button = this.shadowRoot.querySelector('#reset');
+      if (!button) return;
+      const reason = this.__choiceUpdated ? '' : 'Reset is disabled until you edit the example';
+      button.setAttribute('aria-disabled', String(!this.__choiceUpdated));
+      button.setAttribute('aria-description', reason);
+      button.title = reason;
     }
 
+    // Utility methods
     _decode(str) {
       return str.replace(/</g, '&lt;').replace(/>/g, '&gt;');
     }
@@ -5991,29 +6117,178 @@ code {
 // https://github.com/website-local/mdn-local/issues/1149
 !function () {
   var btns = document.getElementsByClassName('mdn-local-toggle-history-btn'),
-    len = btns.length, i = 0, _showTimelineId = undefined;
+    len = btns.length, i = 0;
 
   function handleClick(event) {
     var currentTarget = event.currentTarget;
-    var timelineId = currentTarget.getAttribute('aria-controls');
-    var isExpanded = _showTimelineId === timelineId;
-    var lastTimeline = _showTimelineId &&
-      document.querySelector('[aria-controls="' + _showTimelineId+ '"]');
+    var table = currentTarget.closest('.bc-table');
+    var isExpanded = currentTarget.getAttribute('aria-expanded') === 'true';
+    var lastTimeline = table.querySelector('.mdn-local-toggle-history-btn[aria-expanded="true"]');
     if (lastTimeline) {
       lastTimeline.setAttribute('aria-expanded', 'false');
     }
-    if (isExpanded) {
-      _showTimelineId = undefined;
-    } else {
-      _showTimelineId = timelineId;
-      currentTarget.setAttribute('aria-expanded', 'true');
-    }
-
+    currentTarget.setAttribute('aria-expanded', String(!isExpanded));
   }
   for (; i < len; i++) {
     btns[i].onclick = handleClick;
   }
 }();
+
+// region compat-table-settings
+// https://github.com/mdn/fred/pull/1880, adapted for pre-rendered offline tables.
+!function () {
+  const roots = Array.from(document.querySelectorAll('.mdn-local-compat-table'));
+  if (!roots.length) return;
+  const storageKey = 'compat-table';
+  let channel;
+
+  function asSettings(value) {
+    return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+  }
+
+  function readSettings() {
+    try {
+      return asSettings(JSON.parse(localStorage.getItem(storageKey)));
+    } catch (error) {
+      console.warn('Unable to read compat table settings', error);
+      return {};
+    }
+  }
+
+  function toVisibility(settings) {
+    const value = settings.browsers;
+    return value && typeof value === 'object' && !Array.isArray(value) &&
+      Object.values(value).every(choice => typeof choice === 'boolean') ? value : {};
+  }
+
+  let settings = readSettings();
+  let visibility = toVisibility(settings);
+
+  function inputs(root) {
+    return Array.from(root.querySelectorAll('.bc-settings input[type="checkbox"]'));
+  }
+
+  function isSelected(input, choices) {
+    return typeof choices[input.name] === 'boolean' ? choices[input.name] : input.dataset.default === 'true';
+  }
+
+  function setInputs(root, choices) {
+    inputs(root).forEach(input => { input.checked = isSelected(input, choices); });
+  }
+
+  function getInputs(root) {
+    return Object.fromEntries(inputs(root).map(input => [input.name, input.checked]));
+  }
+
+  function apply(root, choices) {
+    const selected = new Set(inputs(root).filter(input => isSelected(input, choices)).map(input => input.name));
+    const table = root.querySelector('.bc-table');
+    table.querySelectorAll('[data-browser]').forEach(cell => {
+      cell.hidden = !selected.has(cell.dataset.browser);
+      if (cell.hidden) {
+        cell.querySelectorAll('[aria-expanded="true"]').forEach(button => button.setAttribute('aria-expanded', 'false'));
+      }
+    });
+    const headers = Array.from(table.querySelectorAll('.bc-browser[data-browser]')).filter(header => !header.hidden);
+    let column = 2;
+    table.querySelectorAll('.bc-platform[data-platform]').forEach(header => {
+      const count = headers.filter(browser => browser.dataset.platform === header.dataset.platform).length;
+      header.hidden = count === 0;
+      header.colSpan = count || 1;
+      header.style.gridColumn = `${column} / ${column + (count || 1)}`;
+      column += count;
+    });
+    table.style.setProperty('--compat-table-browser-count', Math.max(1, headers.length));
+    table.hidden = headers.length === 0;
+    root.querySelector('.bc-no-browsers').hidden = headers.length > 0;
+    root.querySelector('.bc-legend').hidden = headers.length === 0;
+    root.querySelectorAll('.bc-legend-item[data-browsers]').forEach(item => {
+      item.hidden = !item.dataset.browsers.split(' ').some(browser => selected.has(browser));
+    });
+  }
+
+  function restore(root) {
+    setInputs(root, visibility);
+    apply(root, visibility);
+  }
+
+  function receive(next) {
+    settings = asSettings(next);
+    visibility = toVisibility(settings);
+    roots.forEach(root => {
+      // A draft previews only its own table until Save or Cancel.
+      if (!root.querySelector('.bc-settings').open) restore(root);
+    });
+  }
+
+  roots.forEach(root => {
+    const details = root.querySelector('.bc-settings');
+    const form = details.querySelector('form');
+    const cancel = () => {
+      details.open = false;
+      restore(root);
+      details.querySelector('summary').focus();
+    };
+    form.addEventListener('change', () => apply(root, getInputs(root)));
+    details.addEventListener('toggle', () => restore(root));
+    details.addEventListener('keydown', event => {
+      if (event.key === 'Escape' && details.open) {
+        event.preventDefault();
+        cancel();
+      }
+    });
+    form.querySelector('[data-action="cancel"]').addEventListener('click', cancel);
+    form.querySelector('[data-action="defaults"]').addEventListener('click', () => {
+      setInputs(root, {});
+      apply(root, {});
+    });
+    form.addEventListener('submit', event => {
+      event.preventDefault();
+      const choices = getInputs(root);
+      const next = { ...settings, ...readSettings() };
+      if (inputs(root).every(input => input.checked === (input.dataset.default === 'true'))) {
+        delete next.browsers;
+      } else {
+        next.browsers = { ...visibility, ...choices };
+      }
+      try {
+        if (Object.keys(next).length) localStorage.setItem(storageKey, JSON.stringify(next));
+        else localStorage.removeItem(storageKey);
+      } catch (error) {
+        console.warn('Unable to write compat table settings', error);
+      }
+      details.open = false;
+      receive(next);
+      details.querySelector('summary').focus();
+      try {
+        channel?.postMessage(next);
+      } catch (error) {
+        console.warn('Unable to share compat table settings', error);
+      }
+    });
+    restore(root);
+    details.hidden = false;
+  });
+
+  window.addEventListener('storage', event => {
+    if (event.key === storageKey || event.key === null) {
+      try {
+        receive(JSON.parse(event.newValue));
+      } catch {
+        receive({});
+      }
+    }
+  });
+  try {
+    if (typeof BroadcastChannel !== 'undefined') {
+      channel = new BroadcastChannel('mdn-compat-table');
+      channel.addEventListener('message', event => receive(event.data));
+    }
+  } catch (error) {
+    console.warn('Unable to share compat table settings', error);
+  }
+}();
+// endregion compat-table-settings
 
 // 20251005 theme switcher
 // https://github.com/website-local/mdn-local/issues/1306
@@ -6032,15 +6307,34 @@ code {
     mode = 'light dark';
   }
 
+  const systemTheme = window.matchMedia('(prefers-color-scheme: dark)');
+  function applyTheme() {
+    // Keep the OS preference in storage, but resolve it for offline icon filters.
+    const theme = mode === 'light dark' ? (systemTheme.matches ? 'dark' : 'light') : mode;
+    document.documentElement.dataset.theme = theme;
+    document.querySelectorAll('mdn-color-theme').forEach(element => {
+      const container = element.shadowRoot?.querySelector('.color-theme');
+      if (container) container.dataset.theme =
+        document.querySelector('.navigation[data-scheme="dark"]') ? 'dark' : theme;
+    });
+    document.body.dispatchEvent(
+      new CustomEvent('mdn-color-theme-update', {bubbles: true, composed: true, detail: theme}),
+    );
+  }
+  systemTheme.addEventListener('change', () => {
+    if (mode === 'light dark') applyTheme();
+  });
+
   function setMode(e) {
     const target = e.target;
     if (!(target instanceof HTMLElement)) {
       return;
     }
-    const mode = target.dataset.mode;
-    if (!(mode === 'light dark' || mode === 'light' || mode === 'dark')) {
+    const selectedMode = target.dataset.mode;
+    if (!(selectedMode === 'light dark' || selectedMode === 'light' || selectedMode === 'dark')) {
       return;
     }
+    mode = selectedMode;
     try {
       localStorage.setItem('theme', mode);
     } catch (error) {
@@ -6052,14 +6346,7 @@ code {
       sr.activeElement.blur();
     }
 
-    document.documentElement.dataset.theme = mode;
-    document.body.dispatchEvent(
-      new CustomEvent('mdn-color-theme-update', {
-        bubbles: true,
-        composed: true,
-        detail: mode,
-      }),
-    );
+    applyTheme();
     sr.querySelectorAll('.color-theme__option').forEach(el => {
       if (el.dataset.mode === mode) {
         el.setAttribute('data-current', 'true');
@@ -6067,8 +6354,7 @@ code {
         el.removeAttribute('data-current', 'true');
       }
     });
-    sr.querySelector('.color-theme').dataset.theme =
-      document.querySelector('.navigation[data-scheme="dark"]') ? 'dark' : mode;
+    sr.querySelector('.color-theme__button').dataset.mode = mode;
 
   }
 

@@ -1,6 +1,6 @@
 {
   "name": "mdn-local",
-  "version": "0.7.4",
+  "version": "0.7.5",
   "description": "create offline mozilla developer network documents",
   "main": "index.js",
   "type": "module",
@@ -13,22 +13,22 @@
     "json5": "^2.2.3",
     "log4js": "^6.9.1",
     "mkdirp": "^3.0.1",
-    "tough-cookie": "^6.0.2",
+    "tough-cookie": "^6.1.1",
     "urijs": "^1.19.11",
-    "website-scrap-engine": "^0.9.0"
+    "website-scrap-engine": "^0.9.1"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@jest/globals": "^30.5.1",
-    "@types/node": "^26.6.2",
+    "@types/node": "^26.6.12",
     "@types/tough-cookie": "^4.0.5",
     "@types/urijs": "^1.19.26",
-    "@typescript-eslint/eslint-plugin": "^8.70.0",
-    "@typescript-eslint/parser": "^8.70.0",
-    "eslint": "^10.11.0",
-    "globals": "^17.12.0",
+    "@typescript-eslint/eslint-plugin": "^8.77.0",
+    "@typescript-eslint/parser": "^8.77.0",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.1",
     "jest": "^30.5.2",
-    "ts-jest": "^29.4.12",
+    "ts-jest": "^29.4.16",
     "typescript": "^6.0.3"
   },
   "overrides": {

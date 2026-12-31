@@ -324,6 +324,14 @@ table.compat-table th {
 [data-theme="dark"] .mask-fix .icon.icon-chevron {
   filter: none;
 }
+/* Fred's baseline redesign uses a dark chevron instead of the old white SVG. */
+.mask-fix .baseline-indicator .icon.icon-chevron {
+  background-image: url("./icon/chevron-down.svg");
+  filter: none;
+}
+[data-theme="dark"] .mask-fix .baseline-indicator .icon.icon-chevron {
+  filter: invert(1);
+}
 /* 20230716 playground copy icons */
 .mask-fix .code-example .copy-icon {
   background-color: transparent;
@@ -450,8 +458,87 @@ aside.article-footer {
 }
 
 table.bc-table {
+  --compat-browser-column-max: 4rem;
   display: grid;
   grid-auto-flow: dense;
+}
+
+.mdn-local-compat-table [hidden] {
+  display: none !important;
+}
+
+.bc-settings {
+  margin-bottom: 0.75rem;
+  font-size: var(--font-size-small);
+}
+
+.bc-settings > summary {
+  width: fit-content;
+  padding: 0.5rem;
+  cursor: pointer;
+}
+
+.bc-settings form,
+.bc-no-browsers {
+  padding: 1rem;
+  border: 1px solid var(--color-border-primary);
+  border-radius: 0.25rem;
+}
+
+.bc-settings form > p {
+  margin-top: 0;
+}
+
+.bc-settings fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  margin: 0 0 0.75rem;
+  padding: 0.75rem;
+  border: 1px solid var(--color-border-primary);
+}
+
+.bc-settings legend {
+  padding: 0 0.25rem;
+  font-weight: bold;
+}
+
+.bc-settings label {
+  display: flex;
+  align-items: start;
+  gap: 0.375rem;
+  cursor: pointer;
+}
+
+.bc-settings input {
+  margin-top: 0.25rem;
+}
+
+.bc-settings small {
+  display: block;
+  max-width: 16rem;
+  color: var(--color-text-secondary);
+}
+
+.bc-settings-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.bc-settings-actions button {
+  padding: 0.5rem 0.75rem;
+  font: inherit;
+  color: var(--color-text-primary);
+  background: var(--color-background-secondary);
+  border: 1px solid var(--color-border-primary);
+  border-radius: 0.25rem;
+  cursor: pointer;
+}
+
+.bc-settings-actions button[type="submit"] {
+  color: var(--color-text-blue);
+  border-color: currentColor;
 }
 
 :is(table.bc-table thead) tr {
@@ -474,6 +561,11 @@ table.bc-table {
 
 :is(:is(:is(table.bc-table tbody) tr) th, :is(:is(table.bc-table tbody) tr) td) .timeline {
   grid-column: 1 / -1;
+}
+
+/* Fred renders notes only when expanded; offline notes are always in the DOM. */
+.bc-table button[aria-expanded="false"] ~ .timeline {
+  display: none;
 }
 
 /* mdn-local renders all timelines statically and hides collapsed ones via
@@ -910,7 +1002,7 @@ table.bc-table {
 
 @media (426px < width) {
   .bc-table {
-    grid-template-columns: minmax(20vw, min-content) repeat(var(--compat-browser-count), auto);
+    grid-template-columns: minmax(20vw, 1fr) repeat(var(--compat-table-browser-count), minmax(0, var(--compat-browser-column-max)));
   }
 
   .bc-table thead {
@@ -946,10 +1038,6 @@ table.bc-table {
     padding: 0.25rem;
   }
 
-  button[aria-expanded="false"] ~ .timeline {
-    display: none;
-  }
-
   .bc-table .timeline {
     border-left: medium !important;
     border-top: var(--border);
@@ -968,15 +1056,6 @@ table.bc-table {
     position: relative;
   }
 
-  .table-container-inner::after {
-    bottom: 0px;
-    content: "";
-    height: 10px;
-    position: absolute;
-    right: 0px;
-    width: 10px;
-  }
-
   .bcd-cell-text-wrapper .bc-browser-name, .bcd-cell-text-wrapper .bc-support-level {
     display: none;
   }
@@ -988,7 +1067,7 @@ table.bc-table {
 
 @media (769px < width) {
   .bc-table {
-    grid-template-columns: minmax(25%, max-content) repeat(var(--compat-browser-count), calc(75% / var(--compat-browser-count)));
+    grid-template-columns: minmax(25%, 1fr) repeat(var(--compat-table-browser-count), minmax(0, min(calc(75% / var(--compat-table-browser-count)), var(--compat-browser-column-max))));
   }
 
   .bc-table .icon {
@@ -998,7 +1077,7 @@ table.bc-table {
 
 @media (1200px < width) {
   .bc-table {
-    grid-template-columns: minmax(33%, max-content) repeat(var(--compat-browser-count), calc(67% / var(--compat-browser-count)));
+    grid-template-columns: minmax(33%, 1fr) repeat(var(--compat-table-browser-count), minmax(0, min(calc(67% / var(--compat-table-browser-count)), var(--compat-browser-column-max))));
   }
 }
 
@@ -1084,6 +1163,14 @@ table.bc-table {
 
 .lazy-compat-table .icon.icon-server {
   mask-image: url("./icon/server.svg");
+}
+
+.lazy-compat-table .icon.icon-xr {
+  mask-image: url("./icon/glasses.svg");
+}
+
+.lazy-compat-table .icon.icon-browser {
+  mask-image: url("./icon/globe.svg");
 }
 
 /** Browser icons. */
@@ -1223,6 +1310,14 @@ table.bc-table {
   mask-image: none;background-image: url("./icon/server.svg");
 }
 
+.mask-fix .lazy-compat-table .icon.icon-xr {
+  mask-image: none;background-image: url("./icon/glasses.svg");
+}
+
+.mask-fix .lazy-compat-table .icon.icon-browser {
+  mask-image: none;background-image: url("./icon/globe.svg");
+}
+
 /** Browser icons. */
 
 .mask-fix .lazy-compat-table .icon.icon-bun {
@@ -1354,7 +1449,7 @@ table.bc-table {
 }
 
 /* misc icons */
-@media (width <= 1006px) {
+@media (width <= 1044px) {
   .mask-fix .navigation__button::before {
     background-color: transparent;
   }
@@ -1403,11 +1498,13 @@ table.bc-table {
   filter: invert(1);
 }
 
-.mask-fix .menu__panel-icon[data-icon="mdn-m"]::before,
-.mask-fix .menu__panel-icon[data-icon="users"]::before,
-.mask-fix .menu__panel-icon[data-icon="chart-no-axes-combined"]::before,
-.mask-fix .menu__panel-icon[data-icon="github"]::before {
+.mask-fix .menu__panel-icon::before {
   background-color: transparent;
+}
+
+[data-theme="dark"] .mask-fix .menu__panel-icon::before,
+.mask-fix [data-scheme="dark"] .menu__panel-icon::before {
+  filter: invert(1);
 }
 
 .code-example iframe, .code-example mdn-play-runner {

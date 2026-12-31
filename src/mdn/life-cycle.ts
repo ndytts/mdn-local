@@ -5,6 +5,8 @@ import {
 import type {DownloadOptions} from 'website-scrap-engine/lib/options.js';
 import {defaultDownloadOptions} from 'website-scrap-engine/lib/options.js';
 import {processHtml} from 'website-scrap-engine/lib/life-cycle/adapters.js';
+import {sources} from 'website-scrap-engine/lib/sources.js';
+import {generateMdnSavePath} from './generate-save-path.js';
 import {skipProcess} from './process-url/skip-process.js';
 import {redirectUrl} from './process-url/redirect-url.js';
 import {detectLinkType} from './process-url/detect-link-type.js';
@@ -26,12 +28,15 @@ import {
   interactiveExampleDeps
 } from './process-url/interactive-example-deps.js';
 import {createMdnLogger} from './logger.js';
+import {calculateMdnRetryDelay} from './calculate-retry-delay.js';
 import {processWorkletModules} from './process-worklet-modules.js';
+import {processLiveSampleScript} from './process-html/live-sample-assets.js';
 import {
   processOfficialExternalRedirect
 } from './process-url/official-external-redirect.js';
 
 const lifeCycle = defaultLifeCycle();
+lifeCycle.generateSavePath = generateMdnSavePath;
 lifeCycle.init.push(interactiveExampleDeps);
 lifeCycle.linkRedirect.push(skipProcess, redirectUrl);
 lifeCycle.detectResourceType.push(detectLinkType);
@@ -55,12 +60,19 @@ lifeCycle.processAfterDownload.push(
   processHtml(postProcessHtml),
   processHtml(postProcessInteractiveExample),
   processWorkletModules,
+  processLiveSampleScript,
   processYariSourceMap,
   processSearchJson,
   processYariMainCss
 );
 
 const options: DownloadOptions = defaultDownloadOptions(lifeCycle);
+options.req.retry = {...options.req.retry, calculateDelay: calculateMdnRetryDelay};
+options.sources = sources.map(source => ({
+  ...source,
+  selector: source.selector === 'link[rel="stylesheet"][href]'
+    ? 'link[rel~="stylesheet" i][href]' : source.selector
+}));
 options.logSubDir = 'developer.mozilla.org';
 options.createLogger = createMdnLogger;
 options.maxDepth = 8;

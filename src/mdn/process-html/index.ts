@@ -24,12 +24,15 @@ import {preProcessRemoveElements} from './process-remove-elements.js';
 import {
   downloadAndRenderCompatibilityData,
 } from './process-compat-table.js';
-import {preProcessPlayground} from './process-playground.js';
+import {postProcessPlayground, preProcessPlayground} from './process-playground.js';
+import {submitLiveSampleAssets} from './live-sample-assets.js';
 import {postProcessPlayable, preProcessPlayable} from './process-playable.js';
 import {
   postProcessInteractiveExample,
   preProcessInteractiveExample
 } from './process-new-interactive-examples.js';
+import {externalDemoUrl, preProcessDemoModules} from './process-demo-modules.js';
+import {isMdnLoginUrl} from '../process-url/login-url.js';
 
 const INJECT_JS_PATH = '/static/js/inject.js';
 const INJECT_CSS_PATH = '/static/css/inject.css';
@@ -77,10 +80,15 @@ export const preProcessHtml = async (
   // https://github.com/website-local/mdn-local/issues/888
   // https://github.com/website-local/mdn-local/issues/974
   // https://github.com/website-local/mdn-local/issues/1105
-  await preProcessPlayground(res, submit, options, pipeline, $);
+  const embeddedAssets = await submitLiveSampleAssets(res, submit, pipeline);
+  await preProcessPlayground(res, submit, options, pipeline, $, embeddedAssets);
 
   /// region inject external script and style
-  if ($('script[type="module"]').length) {
+  const liveDemoUrl = externalDemoUrl(res);
+  if (liveDemoUrl) {
+    await preProcessDemoModules($, res, submit, pipeline, liveDemoUrl);
+  } else if ($('script[type="module"]').length) {
+    $('script[type="module"]').addClass('mdn-local-frontend-module');
     // language=HTML
     $(`<script class="mdn-local-inject-js" src="${INJECT_JS_PATH}"></script>`)
       .appendTo($('body'));
@@ -123,8 +131,22 @@ export const postProcessHtml = (
   $('script[src*="react-main."]').remove();
   // 20250203 gtag.js googletagmanager stuff
   $('script[src*="gtag.js"]').remove();
-  // 20251005 module scripts not supported in file: protocol
-  $('script[type="module"]').remove();
+  // Only MDN frontend modules are replaced by the offline helpers.
+  $('script.mdn-local-frontend-module').remove();
+  postProcessPlayground($, res);
+  if (typeof res.meta.liveDemoNotice === 'string') {
+    $('body').prepend(res.meta.liveDemoNotice);
+    delete res.meta.liveDemoNotice;
+  }
+  $('a[href]').each((_, node) => {
+    const link = $(node);
+    try {
+      const url = new URL(link.attr('href')!, res.redirectedUrl || res.url);
+      if (isMdnLoginUrl(url.href)) link.attr('href', url.href);
+    } catch {
+      // Literal sample links can contain invalid URLs.
+    }
+  });
 
   postProcessExternalizeStandalonePlaygroundLinks($, res.url);
   postProcessReplaceOnlineOnlyMdnWidgets($, res.url);
