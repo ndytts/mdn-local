@@ -18,7 +18,7 @@ export function selectReleaseArtifacts(run, response, repository, runId) {
   const locales = new Set();
   const dates = new Set();
   for (const artifact of artifacts) {
-    const match = /^developer\.mozilla\.org_(\d{8})_(en-US|zh-CN)$/.exec(artifact.name);
+    const match = /^developer\.mozilla\.org_(\d{8})_(en-US|es)$/.exec(artifact.name);
     if (!match || artifact.expired || !(artifact.size_in_bytes > 0)) {
       throw new Error(`Invalid or expired download artifact: ${artifact.name}`);
     }
